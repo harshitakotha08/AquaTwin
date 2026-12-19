@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fish Aquarium Digital Twin - 3D</title>
+  <style>
+    :root {
+      --bg: #060913;
+      --panel: rgba(7, 16, 28, 0.88);
+      --line: rgba(0, 240, 255, 0.28);
+      --cyan: #00f0ff;
+      --text: #e7f8ff;
+      --muted: #8ba6b5;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: Inter, Segoe UI, Arial, sans-serif;
+      color: var(--text);
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 45%, #0b1930 0%, #060913 58%, #04060c 100%);
+    }
+
+    #scene {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 330px;
+      cursor: grab;
+      touch-action: none;
+    }
+    #scene.dragging { cursor: grabbing; }
+    #scene canvas { display: block; width: 100%; height: 100%; }
+
+    .panel {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      width: 290px;
+      z-index: 10;
+      padding: 14px 16px 15px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 12px 30px rgba(0,0,0,.28);
+      user-select: none;
+    }
+
+    .panel h3 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      letter-spacing: .08em;
+      color: var(--cyan);
+    }
+
+    .layer {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 9px 0;
+      font-size: 14px;
+      color: #ecf8ff;
+    }
+
+    .layer input {
+      width: 17px;
+      height: 17px;
+      margin: 0;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .topbar {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 9px 12px;
+      border: 1px solid rgba(0, 240, 255, .18);
+      border-radius: 10px;
+      background: rgba(4, 12, 22, .72);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .fullscreen-button {
+      border: 1px solid rgba(0, 240, 255, .35);
+      border-radius: 7px;
+      padding: 6px 9px;
+      background: rgba(0, 240, 255, .08);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+    .fullscreen-button:hover { background: rgba(0, 240, 255, .18); }
+    .fullscreen-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #39ff88;
+      box-shadow: 0 0 12px #39ff88;
+    }
+
+    .readout {
+      position: absolute;
+      left: 20px;
+      top: 300px;
+      width: 290px;
+      padding: 11px 14px;
+      border: 1px solid rgba(0, 240, 255, .16);
+      border-radius: 10px;
+      background: rgba(4, 12, 22, .62);
+      backdrop-filter: blur(6px);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .readout-title {
+      margin-bottom: 7px;
+      color: #7defff;
+      font-size: 10px;
+      letter-spacing: .12em;
+    }
+    .readout div:not(.readout-title) {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 4px 0;
+    }
+    .readout b {
+      color: #eafcff;
+      font-weight: 600;
+    }
+
+    .legend {
+      position: absolute;
+      left: 20px;
+      top: 430px;
+      width: 290px;
+      padding: 12px 14px;
+      border: 1px solid rgba(0, 240, 255, .18);
+      border-radius: 10px;
+      background: rgba(4, 12, 22, .70);
+      backdrop-filter: blur(6px);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend strong { color: #eafcff; }
+
+    .hint {
+      position: absolute;
+      left: 350px;
+      bottom: 20px;
+      font-size: 11px;
+      letter-spacing: .04em;
+      color: #6e8793;
+    }
+
+
+    @media (max-width: 900px) {
+      #scene { left: 0; top: 255px; }
+      .panel { top: 12px; left: 12px; width: calc(100% - 24px); max-height: 225px; overflow: auto; }
+      .readout { left: 12px; top: 270px; width: 220px; }
+      .legend { display: none; }
+      .topbar { top: 12px; right: 12px; }
+      .hint { left: 12px; bottom: 12px; }
+    }
+
+    .fish-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 5px 8px;
+      border: 1px solid rgba(0,240,255,.25);
+      border-radius: 7px;
+      background: rgba(4, 12, 22, .78);
+      font-size: 11px;
+      color: #eafcff;
+      pointer-events: none;
+      white-space: nowrap;
+      display: none;
+    }
+
+    #error {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      width: min(720px, calc(100% - 40px));
+      padding: 18px 20px;
+      border: 1px solid rgba(255, 90, 90, .35);
+      border-radius: 12px;
+      background: rgba(30, 5, 10, .9);
+      color: #ffd6d6;
+      display: none;
+      white-space: pre-wrap;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="scene"></div>
+
+  <div class="panel">
+    <h3>SPATIAL TWIN LAYERS</h3>
+    <label class="layer"><input id="thermal" type="checkbox" checked> Thermal Diffusion Field</label>
+    <label class="layer"><input id="deadzones" type="checkbox" checked> Stagnant Dead Zones</label>
+    <label class="layer"><input id="flow" type="checkbox" checked> Recirculation Streamlines</label>
+    <label class="layer"><input id="boxes" type="checkbox" checked> CV Kinetic Bounding Boxes</label>
+    <label class="layer"><input id="oxygen" type="checkbox" checked> Oxygen Distribution</label>
+    <label class="layer"><input id="water" type="checkbox" checked> Water Surface Motion</label>
+  </div>
+
+  <div class="topbar">
+    <span class="status-dot"></span>
+    <span>LIVE DIGITAL TWIN</span>
+    <button id="fullscreen-toggle" class="fullscreen-button" type="button" aria-label="Enter full screen view">Full screen</button>
+  </div>
+
+  <div class="readout">
+    <div class="readout-title">3D ENVIRONMENT</div>
+    <div><span>Temperature</span><b id="readout-temp">26.0 °C</b></div>
+    <div><span>Oxygen</span><b id="readout-o2">7.0 mg/L</b></div>
+    <div><span>Flow</span><b id="readout-flow">NORMAL</b></div>
+  </div>
+
+  <div class="legend">
+    <strong>SPATIAL MONITORING</strong><br>
+    Thermal field • Oxygen field • Dead zones<br>
+    Goldfish CV tracking • Flow circulation
+  </div>
+
+  <div class="hint">[DRAG] Orbit 360° | [SCROLL] Zoom</div>
+
+  <div id="fish-tag-1" class="fish-tag">Goldfish 1</div>
+  <div id="fish-tag-2" class="fish-tag">Goldfish 2</div>
+  <div id="fish-tag-3" class="fish-tag">Goldfish 3</div>
+
+  <div id="error"></div>
+</div>
+
+<!-- Import map lets OrbitControls resolve Three.js in a normal browser/module environment. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+const container = document.getElementById('scene');
+const errorBox = document.getElementById('error');
+const fullscreenButton = document.getElementById('fullscreen-toggle');
+
+fullscreenButton.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await document.getElementById('app').requestFullscreen();
+    }
+  } catch (error) {
+    errorBox.style.display = 'block';
+    errorBox.textContent = 'Full screen could not be opened. Your browser may block full screen inside embedded views.';
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  fullscreenButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  fullscreenButton.setAttribute(
+    'aria-label',
+    document.fullscreenElement ? 'Exit full screen view' : 'Enter full screen view'
+  );
+  // The aquarium's existing resize handler updates the camera and renderer without recreating the scene.
+  window.dispatchEvent(new Event('resize'));
+});
+
+function showError(message) {
+  errorBox.style.display = 'block';
+  errorBox.textContent = message;
+}
+
+class FishAquariumDigitalTwin {
+  constructor(container) {
+    this.container = container;
+    this.width = Math.max(1, container.clientWidth);
+    this.height = Math.max(1, container.clientHeight);
+
+    this.layers = {
+      thermalHeatmap: true,
+      deadZones: true,
+      flowVectors: true,
+      cvBoundingBoxes: true,
+      oxygenField: true
+    };
+
+    this.fish = [];
+    this.clock = new THREE.Clock();
+    this.initScene();
+    this.initLights();
+    this.initAquarium();
+    this.initWaterMotion();
+    this.initThermalField();
+    this.initOxygenField();
+    this.initFlowParticles();
+    this.initFish();
+    this.initControls();
+    this.initLayerControls();
+
+    window.addEventListener('resize', () => this.onResize());
+    requestAnimationFrame(() => this.animate());
+  }
+
+  initScene() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x060913);
+    this.scene.fog = new THREE.FogExp2(0x060913, 0.032);
+
+    this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 100);
+    this.camera.position.set(0, 1.48, 4.55);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setSize(this.width, this.height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.18;
+    this.container.appendChild(this.renderer.domElement);
+  }
+
+  initLights() {
+    this.scene.add(new THREE.HemisphereLight(0x8fdcff, 0x07111c, 1.15));
+
+    const key = new THREE.DirectionalLight(0xdff7ff, 1.95);
+    key.position.set(3.5, 4.8, 4.0);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    this.scene.add(key);
+
+    const fill = new THREE.PointLight(0x0bbcff, 2.1, 6.0);
+    fill.position.set(-2.2, 1.2, 1.8);
+    this.scene.add(fill);
+
+    this.heaterLight = new THREE.PointLight(0xff4a18, 2.4, 2.8);
+    this.heaterLight.position.set(-1.38, -0.08, -0.48);
+    this.scene.add(this.heaterLight);
+
+    const rim = new THREE.PointLight(0x6a7dff, 1.25, 5.0);
+    rim.position.set(1.6, 2.6, -2.8);
+    this.scene.add(rim);
+  }
+
+  initAquarium() {
+    // Larger, cleaner proportions to visually match the reference digital-twin tank.
+    const tankW = 3.55;
+    const tankH = 1.72;
+    const tankD = 1.62;
+    this.tankSize = { w: tankW, h: tankH, d: tankD };
+
+    const innerW = 3.28;
+    const innerH = 1.43;
+    const innerD = 1.35;
+
+    // Dark pedestal/base creates the same grounded presentation as the reference.
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x0a121c,
+      roughness: 0.7,
+      metalness: 0.22,
+      emissive: 0x001f2b,
+      emissiveIntensity: 0.22
+    });
+    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(3.82, 0.22, 1.88), baseMat);
+    pedestal.position.y = -0.91;
+    pedestal.receiveShadow = true;
+    this.scene.add(pedestal);
+
+    const pedestalEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(3.82, 0.22, 1.88)),
+      new THREE.LineBasicMaterial({ color: 0x00dfff, transparent: true, opacity: 0.16 })
+    );
+    pedestalEdge.position.copy(pedestal.position);
+    this.scene.add(pedestalEdge);
+
+    // Water body with a distinct surface and depth.
+    const waterGeo = new THREE.BoxGeometry(innerW, innerH, innerD);
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0b5f86,
+      roughness: 0.08,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.31,
+      transmission: 0.40,
+      thickness: 0.55,
+      ior: 1.333,
+      depthWrite: false
+    });
+    this.water = new THREE.Mesh(waterGeo, waterMat);
+    this.water.position.y = -0.01;
+    this.scene.add(this.water);
+
+    const surface = new THREE.Mesh(
+      new THREE.PlaneGeometry(innerW - 0.02, innerD - 0.02),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x49dfff,
+        roughness: 0.02,
+        transparent: true,
+        opacity: 0.09,
+        transmission: 0.15,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.y = 0.705;
+    surface.userData.isWaterSurface = true;
+    this.scene.add(surface);
+
+    // Substrate.
+    const substrate = new THREE.Mesh(
+      new THREE.BoxGeometry(innerW, 0.14, innerD),
+      new THREE.MeshStandardMaterial({ color: 0x171b20, roughness: 0.95, metalness: 0.02 })
+    );
+    substrate.position.y = -0.78;
+    substrate.receiveShadow = true;
+    this.scene.add(substrate);
+
+    // Scattered substrate stones for depth.
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3f4650, roughness: 0.92 });
+    const stones = [
+      [-1.15, -0.69, -0.15, 0.22], [-0.78, -0.70, 0.24, 0.15],
+      [-0.30, -0.70, -0.25, 0.18], [0.16, -0.70, 0.10, 0.20],
+      [0.72, -0.70, -0.20, 0.16], [1.12, -0.69, 0.22, 0.20]
+    ];
+    stones.forEach(([x,y,z,r], i) => {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), stoneMat);
+      rock.position.set(x, y, z);
+      rock.scale.set(1.1, 0.75 + (i % 2) * 0.18, 0.95);
+      rock.rotation.set(i * 0.17, i * 0.45, i * 0.13);
+      rock.castShadow = true;
+      this.scene.add(rock);
+    });
+
+    // Rear glass panel + side panels. Using panes instead of one solid cube keeps the fish visible.
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcbefff,
+      roughness: 0.035,
+      metalness: 0,
+      transmission: 0.82,
+      thickness: 0.20,
+      ior: 1.333,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(tankW, tankH), glassMat);
+    back.position.z = -tankD / 2;
+    back.position.y = 0.0;
+    this.scene.add(back);
+
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(tankW, tankH), glassMat);
+    front.position.z = tankD / 2;
+    front.position.y = 0.0;
+    this.scene.add(front);
+
+    const left = new THREE.Mesh(new THREE.PlaneGeometry(tankD, tankH), glassMat);
+    left.rotation.y = Math.PI / 2;
+    left.position.x = -tankW / 2;
+    this.scene.add(left);
+
+    const right = new THREE.Mesh(new THREE.PlaneGeometry(tankD, tankH), glassMat);
+    right.rotation.y = Math.PI / 2;
+    right.position.x = tankW / 2;
+    this.scene.add(right);
+
+    // Top and bottom rims.
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x0b1722, roughness: 0.46, metalness: 0.38 });
+    const topRim = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.08, 0.08, tankD + 0.08), rimMat);
+    topRim.position.y = tankH / 2;
+    this.scene.add(topRim);
+
+    const bottomRim = new THREE.Mesh(new THREE.BoxGeometry(tankW + 0.08, 0.08, tankD + 0.08), rimMat);
+    bottomRim.position.y = -tankH / 2;
+    this.scene.add(bottomRim);
+
+    // Neon glass edges.
+    const edgeGeo = new THREE.BoxGeometry(tankW, tankH, tankD);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x12e6ff, transparent: true, opacity: 0.55 });
+    this.tankEdges = new THREE.LineSegments(new THREE.EdgesGeometry(edgeGeo), edgeMat);
+    this.scene.add(this.tankEdges);
+
+    // Vertical corner strips strengthen the reference-style digital outline.
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0x00dfff, transparent: true, opacity: 0.18 });
+    for (const x of [-tankW / 2, tankW / 2]) {
+      for (const z of [-tankD / 2, tankD / 2]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.016, tankH, 0.016), stripMat);
+        strip.position.set(x, 0, z);
+        this.scene.add(strip);
+      }
+    }
+
+    // Heater.
+    const heater = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.034, 0.034, 0.88, 20),
+      new THREE.MeshStandardMaterial({
+        color: 0x232932,
+        metalness: 0.84,
+        roughness: 0.22,
+        emissive: 0xff3b12,
+        emissiveIntensity: 0.42
+      })
+    );
+    heater.position.set(-1.36, -0.18, -0.48);
+    heater.rotation.z = 0.12;
+    heater.castShadow = true;
+    this.scene.add(heater);
+    this.heaterMesh = heater;
+
+    // Filter outlet + intake.
+    const filterMat = new THREE.MeshStandardMaterial({ color: 0x10151b, metalness: 0.84, roughness: 0.20 });
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.048, 0.34, 20), filterMat);
+    pipe.position.set(1.30, 0.54, 0.42);
+    pipe.rotation.z = Math.PI / 2;
+    pipe.rotation.y = -Math.PI / 4;
+    this.scene.add(pipe);
+
+    const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.82, 20), filterMat);
+    intake.position.set(1.38, -0.08, 0.42);
+    this.scene.add(intake);
+
+    // Small outlet plume that visually ties the flow field to the filter.
+    const bubbleMat = new THREE.MeshBasicMaterial({ color: 0x66eaff, transparent: true, opacity: 0.34 });
+    this.bubbles = [];
+    for (let i = 0; i < 18; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.014 + Math.random() * 0.010, 10, 8), bubbleMat.clone());
+      b.position.set(1.25 + Math.random() * 0.16, 0.36 + Math.random() * 0.35, 0.30 + (Math.random() - 0.5) * 0.12);
+      b.userData.phase = Math.random() * Math.PI * 2;
+      this.scene.add(b);
+      this.bubbles.push(b);
+    }
+
+    // Underwater decoration: rocks + simple planted cluster.
+    const plantMat = new THREE.MeshStandardMaterial({ color: 0x1c6b53, roughness: 0.78, metalness: 0.02 });
+    for (let i = 0; i < 6; i++) {
+      const h = 0.28 + (i % 3) * 0.09;
+      const plant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.023, h, 8), plantMat);
+      plant.position.set(-0.18 + (i % 3) * 0.08, -0.62 + h / 2, 0.34 + (i % 2) * 0.03);
+      plant.rotation.z = (i - 2.5) * 0.075;
+      this.scene.add(plant);
+    }
+
+    // Soft floor reflection plane below the aquarium.
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(9, 7),
+      new THREE.MeshStandardMaterial({ color: 0x05080d, roughness: 0.52, metalness: 0.05 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.04;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+  }
+
+  initWaterMotion() {
+    // Keep the water surface slightly alive without looking like a game effect.
+    this.surfaceMesh = this.scene.children.find(obj => obj.userData && obj.userData.isWaterSurface) || null;
+    if (!this.surfaceMesh) return;
+    this.surfaceMesh.geometry.computeBoundingBox();
+    const pos = this.surfaceMesh.geometry.attributes.position;
+    this.waterBaseY = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) this.waterBaseY[i] = pos.getY(i);
+    this.surfaceMesh.userData.isWaterSurface = true;
+  }
+
+  initThermalField() {
+    // Spatial temperature field: a soft, transparent volume with a warm zone
+    // around the heater and cooler areas farther away from it.
+    this.thermalUniforms = {
+      uTime: { value: 0 },
+      uHeaterPos: { value: new THREE.Vector3(-1.18, -0.10, -0.42) },
+      uBaseTemp: { value: 24.0 },
+      uHeaterTemp: { value: 28.5 },
+      uShowHeatmap: { value: 1 },
+      uShowDeadZones: { value: 1 }
+    };
+
+    const vertex = `
+      varying vec3 vPos;
+      varying vec3 vNormalWorld;
+      void main() {
+        vPos = position;
+        vNormalWorld = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `;
+
+    const fragment = `
+      uniform float uTime;
+      uniform vec3 uHeaterPos;
+      uniform float uBaseTemp;
+      uniform float uHeaterTemp;
+      uniform float uShowHeatmap;
+      uniform float uShowDeadZones;
+      varying vec3 vPos;
+      varying vec3 vNormalWorld;
+
+      vec3 thermalColor(float t) {
+        float n = clamp((t - 24.0) / 4.5, 0.0, 1.0);
+        vec3 cold = vec3(0.02, 0.30, 0.90);
+        vec3 neutral = vec3(0.05, 0.82, 0.62);
+        vec3 warm = vec3(1.00, 0.30, 0.07);
+        return n < 0.5
+          ? mix(cold, neutral, smoothstep(0.0, 1.0, n * 2.0))
+          : mix(neutral, warm, smoothstep(0.0, 1.0, (n - 0.5) * 2.0));
+      }
+
+      void main() {
+        vec3 p = vPos;
+        float d = distance(p, uHeaterPos);
+        float heaterInfluence = exp(-d * 2.15);
+        float circulation = 0.05 * sin(p.x * 3.4 + uTime * 1.05)
+                          + 0.035 * cos(p.z * 4.4 - uTime * 0.8);
+        float temp = mix(uBaseTemp, uHeaterTemp, heaterInfluence) + circulation;
+
+        vec3 base = thermalColor(temp);
+
+        // Corner pockets are cool/purple so the user can see where circulation is weak.
+        float corner = smoothstep(0.65, 1.25, length(p.xz));
+        if (uShowDeadZones > 0.5) {
+          base = mix(base, vec3(0.48, 0.10, 0.82), 0.20 * corner);
+        }
+
+        float facing = 1.0 - abs(dot(normalize(vNormalWorld), vec3(0.0, 0.0, 1.0)));
+        float edge = 0.055 + facing * 0.065;
+        float alpha = uShowHeatmap > 0.5
+          ? 0.085 + heaterInfluence * 0.16 + edge
+          : 0.035;
+
+        gl_FragColor = vec4(base, alpha);
+      }
+    `;
+
+    this.thermalMaterial = new THREE.ShaderMaterial({
+      uniforms: this.thermalUniforms,
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.NormalBlending
+    });
+
+    this.thermalVolume = new THREE.Mesh(
+      new THREE.BoxGeometry(2.82, 1.12, 1.12),
+      this.thermalMaterial
+    );
+    this.thermalVolume.position.set(0, -0.02, 0);
+    this.scene.add(this.thermalVolume);
+
+    // Distinct stagnant/dead zones in the back corners of the tank.
+    this.deadZoneMeshes = [];
+    const zoneData = [
+      [-1.18, -0.20, -0.43, 0.46, 0.36, 0.34],
+      [ 1.18, -0.18,  0.38, 0.42, 0.33, 0.31]
+    ];
+
+    zoneData.forEach(([x, y, z, sx, sy, sz], i) => {
+      const outer = new THREE.Mesh(
+        new THREE.SphereGeometry(0.52, 24, 16),
+        new THREE.MeshBasicMaterial({
+          color: 0x8f3cff,
+          transparent: true,
+          opacity: 0.095,
+          depthWrite: false
+        })
+      );
+      outer.position.set(x, y, z);
+      outer.scale.set(sx, sy, sz);
+      outer.userData.baseScale = new THREE.Vector3(sx, sy, sz);
+      outer.userData.phase = i * 1.7;
+      this.scene.add(outer);
+      this.deadZoneMeshes.push(outer);
+
+      const wire = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.SphereGeometry(0.53, 16, 10)),
+        new THREE.LineBasicMaterial({
+          color: 0xb86aff,
+          transparent: true,
+          opacity: 0.20,
+          depthWrite: false
+        })
+      );
+      wire.position.copy(outer.position);
+      wire.scale.copy(outer.scale);
+      wire.userData.linkedZone = outer;
+      this.scene.add(wire);
+      this.deadZoneMeshes.push(wire);
+    });
+  }
+
+  initOxygenField() {
+    // A broad cyan volume indicates oxygen availability without hiding the fish.
+    const geo = new THREE.SphereGeometry(0.38, 28, 18);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x39dfff,
+      transparent: true,
+      opacity: 0.045,
+      depthWrite: false
+    });
+    this.oxygenField = new THREE.Mesh(geo, mat);
+    this.oxygenField.position.set(0.70, 0.16, 0.0);
+    this.oxygenField.scale.set(1.85, 0.78, 1.28);
+    this.scene.add(this.oxygenField);
+
+    // Small oxygen indicator rings make the field read as a spatial layer,
+    // not as another set of aquarium bubbles.
+    this.oxygenRings = [];
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.17 + i * 0.06, 0.175 + i * 0.06, 48),
+        new THREE.MeshBasicMaterial({
+          color: 0x73f4ff,
+          transparent: true,
+          opacity: 0.10 - i * 0.02,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(0.72, -0.52 + i * 0.02, 0.02);
+      ring.userData.phase = i * 0.7;
+      this.scene.add(ring);
+      this.oxygenRings.push(ring);
+    }
+  }
+
+  initFlowParticles() {
+    // Balanced particle field: distribute tracers through the full water volume
+    // so they read as water-flow data rather than a dense wall of bubbles.
+    const count = 460;
+    const pos = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+
+    // Use a light 3D lattice with small jitter for more even coverage.
+    const nx = 23, ny = 10, nz = 2;
+    let index = 0;
+    for (let ix = 0; ix < nx && index < count; ix++) {
+      for (let iy = 0; iy < ny && index < count; iy++) {
+        for (let iz = 0; iz < nz && index < count; iz++) {
+          const x = -1.40 + (ix / (nx - 1)) * 2.80 + (Math.random() - 0.5) * 0.055;
+          const y = -0.48 + (iy / (ny - 1)) * 1.02 + (Math.random() - 0.5) * 0.045;
+          const z = -0.48 + (iz / (nz - 1)) * 0.96 + (Math.random() - 0.5) * 0.08;
+          pos[index * 3] = x;
+          pos[index * 3 + 1] = y;
+          pos[index * 3 + 2] = z;
+
+          vel[index * 3] = 0;
+          vel[index * 3 + 1] = 0;
+          vel[index * 3 + 2] = 0;
+          index++;
+        }
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geometry.setAttribute('velocity', new THREE.BufferAttribute(vel, 3));
+
+    const material = new THREE.PointsMaterial({
+      color: 0x55efff,
+      size: 0.015,
+      transparent: true,
+      opacity: 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    this.flowParticles = new THREE.Points(geometry, material);
+    this.scene.add(this.flowParticles);
+
+    // A small number of brighter tracers make the circulation direction easy to follow.
+    this.flowMarkers = [];
+    const markerMat = new THREE.MeshBasicMaterial({
+      color: 0xc5fbff,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    for (let i = 0; i < 10; i++) {
+      const marker = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), markerMat.clone());
+      marker.userData = {
+        offset: i / 10,
+        speed: 0.055 + (i % 3) * 0.008,
+        y: -0.34 + (i % 5) * 0.16,
+        phase: i * 0.65
+      };
+      this.scene.add(marker);
+      this.flowMarkers.push(marker);
+    }
+
+    // Smooth streamline paths following the same circulation field.
+    this.streamlineGroup = new THREE.Group();
+    this.streamlines = [];
+    this.streamlinePointCount = 32;
+
+    const lineColors = [0x00eaff, 0x6feaff, 0x2bbcff];
+    for (let i = 0; i < 7; i++) {
+      const points = [];
+      const baseY = -0.42 + i * 0.14;
+      for (let j = 0; j < this.streamlinePointCount; j++) {
+        const x = -1.38 + (j / (this.streamlinePointCount - 1)) * 2.76;
+        const z = 0.34 * Math.sin(x * 1.65 + i * 0.72);
+        points.push(new THREE.Vector3(x, baseY, z));
+      }
+      const geom = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({
+        color: lineColors[i % lineColors.length],
+        transparent: true,
+        opacity: 0.16 + (i % 2) * 0.025
+      });
+      const line = new THREE.Line(geom, mat);
+      line.userData = { baseY, offset: i * 0.63 };
+      this.streamlineGroup.add(line);
+      this.streamlines.push(line);
+    }
+    this.scene.add(this.streamlineGroup);
+
+    // Directional arrows are intentionally sparse so the aquarium stays clean.
+    this.flowArrows = [];
+    for (let i = 0; i < 5; i++) {
+      const arrow = new THREE.ArrowHelper(
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(-0.9 + i * 0.45, -0.08 + (i % 2) * 0.22, 0.22),
+        0.16,
+        0x63efff,
+        0.055,
+        0.035
+      );
+      arrow.line.material.transparent = true;
+      arrow.line.material.opacity = 0.34;
+      arrow.cone.material.transparent = true;
+      arrow.cone.material.opacity = 0.48;
+      this.scene.add(arrow);
+      this.flowArrows.push(arrow);
+    }
+  }
+
+  createFish({ name, color, pos, phase, statusColor, scale = 1 }) {
+    const group = new THREE.Group();
+    group.position.set(...pos);
+    group.scale.setScalar(scale);
+
+    // -------------------------------------------------
+    // Fish body - rounded goldfish silhouette
+    // -------------------------------------------------
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.28,
+      metalness: 0.04,
+      emissive: new THREE.Color(color).multiplyScalar(0.07)
+    });
+
+    const bellyMat = new THREE.MeshStandardMaterial({
+      color: 0xffd18a,
+      roughness: 0.32,
+      metalness: 0.02
+    });
+
+    const body = new THREE.Mesh(
+      new THREE.SphereGeometry(0.125, 28, 18),
+      bodyMat
+    );
+    body.scale.set(1.48, 0.92, 0.82);
+    body.position.x = 0.01;
+    body.castShadow = true;
+    group.add(body);
+
+    // Soft belly highlight gives the fish more volume.
+    const belly = new THREE.Mesh(
+      new THREE.SphereGeometry(0.101, 24, 16),
+      bellyMat
+    );
+    belly.scale.set(1.20, 0.72, 0.68);
+    belly.position.set(0.03, -0.025, 0.03);
+    group.add(belly);
+
+    // Head cheek / face volume.
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.088, 24, 16),
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(color).offsetHSL(0.0, 0.0, 0.06),
+        roughness: 0.24,
+        metalness: 0.03
+      })
+    );
+    head.scale.set(0.96, 0.91, 0.86);
+    head.position.set(0.095, 0.015, 0);
+    group.add(head);
+
+    // -------------------------------------------------
+    // Tail - two fan lobes, animated as a single tail group
+    // -------------------------------------------------
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(-0.17, 0, 0);
+
+    const tailMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color).offsetHSL(0.02, 0.04, 0.03),
+      roughness: 0.40,
+      metalness: 0.02,
+      side: THREE.DoubleSide
+    });
+
+    const topTailGeo = new THREE.BufferGeometry();
+    topTailGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0.00, 0.01, 0.00,
+      -0.12, 0.14, 0.00,
+      -0.26, 0.025, 0.00
+    ], 3));
+    topTailGeo.computeVertexNormals();
+    const topTail = new THREE.Mesh(topTailGeo, tailMat);
+    topTail.rotation.y = 0.10;
+
+    const bottomTailGeo = new THREE.BufferGeometry();
+    bottomTailGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0.00, -0.01, 0.00,
+      -0.12, -0.14, 0.00,
+      -0.26, -0.025, 0.00
+    ], 3));
+    bottomTailGeo.computeVertexNormals();
+    const bottomTail = new THREE.Mesh(bottomTailGeo, tailMat);
+    bottomTail.rotation.y = 0.10;
+
+    tailGroup.add(topTail, bottomTail);
+    tailGroup.userData.topTail = topTail;
+    tailGroup.userData.bottomTail = bottomTail;
+    group.add(tailGroup);
+
+    // -------------------------------------------------
+    // Dorsal and pelvic fins
+    // -------------------------------------------------
+    const finMat = new THREE.MeshStandardMaterial({
+      color: 0xffc27a,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.45,
+      side: THREE.DoubleSide
+    });
+
+    const dorsalGeo = new THREE.BufferGeometry();
+    dorsalGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      -0.07, 0.045, 0,
+       0.01, 0.18, 0,
+       0.09, 0.035, 0
+    ], 3));
+    dorsalGeo.computeVertexNormals();
+    const dorsal = new THREE.Mesh(dorsalGeo, finMat);
+    dorsal.position.y = 0.055;
+    group.add(dorsal);
+
+    const pelvicGeo = new THREE.BufferGeometry();
+    pelvicGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      -0.04, -0.03, 0,
+       0.04, -0.16, 0,
+       0.11, -0.025, 0
+    ], 3));
+    pelvicGeo.computeVertexNormals();
+    const pelvic = new THREE.Mesh(pelvicGeo, finMat);
+    pelvic.position.y = -0.035;
+    group.add(pelvic);
+
+    // Side fins, slightly offset toward the viewer and away from the body.
+    const sideFinGeo = new THREE.BufferGeometry();
+    sideFinGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0.04, 0.02, 0,
+      -0.03, -0.08, 0,
+      0.10, -0.045, 0
+    ], 3));
+    sideFinGeo.computeVertexNormals();
+
+    const nearFin = new THREE.Mesh(sideFinGeo, finMat);
+    nearFin.position.z = 0.075;
+    nearFin.rotation.x = -0.25;
+
+    const farFin = new THREE.Mesh(sideFinGeo, finMat);
+    farFin.position.z = -0.075;
+    farFin.rotation.x = 0.25;
+    farFin.scale.z = -1;
+
+    group.add(nearFin, farFin);
+
+    // -------------------------------------------------
+    // Face: eyes + highlights + tiny mouth
+    // -------------------------------------------------
+    const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xf7fbff });
+    const eyeBlack = new THREE.MeshBasicMaterial({ color: 0x081014 });
+    const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    for (const z of [-0.055, 0.055]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10), eyeWhite);
+      eye.position.set(0.145, 0.048, z);
+      group.add(eye);
+
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 8), eyeBlack);
+      pupil.position.set(0.157, 0.051, z);
+      group.add(pupil);
+
+      const highlight = new THREE.Mesh(new THREE.SphereGeometry(0.0037, 8, 6), highlightMat);
+      highlight.position.set(0.164, 0.058, z + (z > 0 ? 0.002 : -0.002));
+      group.add(highlight);
+    }
+
+    const mouth = new THREE.Mesh(
+      new THREE.TorusGeometry(0.015, 0.0035, 8, 16),
+      new THREE.MeshBasicMaterial({ color: 0x6b301f })
+    );
+    mouth.rotation.y = Math.PI / 2;
+    mouth.position.set(0.164, -0.002, 0);
+    group.add(mouth);
+
+    // Small gill line adds a recognizable fish face.
+    const gillGeo = new THREE.BufferGeometry();
+    gillGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0.065, 0.055, 0.0,
+      0.035, 0.015, 0.0,
+      0.065, -0.035, 0.0
+    ], 3));
+    const gill = new THREE.Line(
+      gillGeo,
+      new THREE.LineBasicMaterial({ color: 0xb24c28, transparent: true, opacity: 0.72 })
+    );
+    gill.position.z = 0.083;
+    group.add(gill);
+
+    // -------------------------------------------------
+    // CV tracking box + direction arrow
+    // -------------------------------------------------
+    const box = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, 0.34, 0.36)),
+      new THREE.LineBasicMaterial({
+        color: statusColor,
+        transparent: true,
+        opacity: 0.95,
+        linewidth: 1
+      })
+    );
+    box.position.y = 0.01;
+    group.add(box);
+
+    const arrow = new THREE.ArrowHelper(
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 0.20, 0),
+      0.42,
+      statusColor,
+      0.10,
+      0.06
+    );
+    group.add(arrow);
+
+    group.userData = {
+      name,
+      phase,
+      tailGroup,
+      dorsal,
+      nearFin,
+      farFin,
+      box,
+      arrow,
+      base: [...pos]
+    };
+
+    this.scene.add(group);
+    this.fish.push(group);
+  }
+
+  initFish() {
+    // Three goldfish used by our aquarium dashboard. Larger and more detailed
+    // so they remain readable in the 3D digital-twin scene.
+    this.createFish({
+      name: 'Goldfish 1',
+      color: 0xff8d2f,
+      pos: [-0.62, 0.18, 0.10],
+      phase: 0.4,
+      statusColor: 0x00ffaa,
+      scale: 1.25
+    });
+
+    this.createFish({
+      name: 'Goldfish 2',
+      color: 0xffb443,
+      pos: [0.05, -0.04, -0.18],
+      phase: 2.1,
+      statusColor: 0x00ffaa,
+      scale: 1.15
+    });
+
+    this.createFish({
+      name: 'Goldfish 3',
+      color: 0xff7048,
+      pos: [0.66, 0.20, 0.18],
+      phase: 4.3,
+      statusColor: 0x00ffaa,
+      scale: 1.20
+    });
+  }
+
+  initControls() {
+    // Smooth Three.js OrbitControls: full horizontal 360° rotation,
+    // smooth damping, natural zoom, and touch support.
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(0, -0.02, 0);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.075;
+    this.controls.rotateSpeed = 0.72;
+    this.controls.zoomSpeed = 0.9;
+    this.controls.enablePan = false;
+
+    // Near-complete vertical orbit without allowing the camera to pass
+    // exactly through the top/bottom singularities.
+    this.controls.minPolarAngle = 0.08;
+    this.controls.maxPolarAngle = Math.PI - 0.08;
+
+    this.controls.minDistance = 2.1;
+    this.controls.maxDistance = 6.5;
+    this.controls.enableZoom = true;
+
+    // Keep the scene feeling like a focused digital-twin viewer.
+    this.controls.screenSpacePanning = false;
+    this.controls.autoRotate = false;
+  }
+
+  initLayerControls() {
+    const bindings = [
+      ['thermal', 'thermalHeatmap'],
+      ['deadzones', 'deadZones'],
+      ['flow', 'flowVectors'],
+      ['boxes', 'cvBoundingBoxes'],
+      ['oxygen', 'oxygenField'],
+      ['water', 'waterSurface']
+    ];
+
+    for (const [id, key] of bindings) {
+      document.getElementById(id).addEventListener('change', (e) => this.setLayer(key, e.target.checked));
+    }
+  }
+
+  setLayer(name, enabled) {
+    this.layers[name] = enabled;
+    if (name === 'thermalHeatmap') this.thermalUniforms.uShowHeatmap.value = enabled ? 1 : 0;
+    if (name === 'deadZones') {
+      this.thermalUniforms.uShowDeadZones.value = enabled ? 1 : 0;
+      if (this.deadZoneMeshes) this.deadZoneMeshes.forEach(m => { m.visible = enabled; });
+    }
+    if (name === 'flowVectors') this.flowParticles.visible = enabled;
+    if (name === 'cvBoundingBoxes') this.fish.forEach(f => { f.userData.box.visible = enabled; f.userData.arrow.visible = enabled; });
+    if (name === 'oxygenField') {
+      this.oxygenField.visible = enabled;
+      if (this.oxygenRings) this.oxygenRings.forEach(r => { r.visible = enabled; });
+    }
+    if (name === 'waterSurface' && this.surfaceMesh) this.surfaceMesh.visible = enabled;
+  }
+
+  updateThermalByTemperature(temp) {
+    this.thermalUniforms.uBaseTemp.value = Math.max(22, Math.min(26, Number(temp) || 24));
+    this.thermalUniforms.uHeaterTemp.value = Math.max(26, Math.min(30, (Number(temp) || 26) + 2.5));
+  }
+
+  updateLiveReadout(current) {
+    const temp = Number(current?.temperature ?? 26);
+    const oxygen = Number(current?.oxygen ?? 7);
+    const waterQuality = Number(current?.water_quality ?? 90);
+    const tempEl = document.getElementById('readout-temp');
+    const o2El = document.getElementById('readout-o2');
+    const flowEl = document.getElementById('readout-flow');
+    if (tempEl) tempEl.textContent = `${temp.toFixed(1)} °C`;
+    if (o2El) o2El.textContent = `${oxygen.toFixed(2)} mg/L`;
+    if (flowEl) flowEl.textContent = waterQuality >= 85 ? 'NORMAL' : waterQuality >= 70 ? 'WATCH' : 'LOW';
+
+    // Oxygen visualization changes subtly with the real simulated oxygen value.
+    if (this.oxygenField) {
+      const strength = THREE.MathUtils.clamp((oxygen - 4) / 4, 0.18, 1.0);
+      this.oxygenField.material.opacity = this.layers.oxygenField ? 0.025 + strength * 0.035 : 0;
+      this.oxygenField.scale.x = 1.35 + strength * 0.45;
+    }
+  }
+
+  animate() {
+    requestAnimationFrame(() => this.animate());
+    const elapsed = this.clock.getElapsedTime();
+
+    this.controls.update();
+
+    this.thermalUniforms.uTime.value = elapsed;
+    this.heaterLight.intensity = 2.15 + Math.sin(elapsed * 3.0) * 0.28;
+
+    if (this.layers.flowVectors) {
+      const positions = this.flowParticles.geometry.attributes.position.array;
+      const count = positions.length / 3;
+
+      for (let i = 0; i < count; i++) {
+        let x = positions[i * 3];
+        let y = positions[i * 3 + 1];
+        let z = positions[i * 3 + 2];
+
+        // Gentle recirculation field: left/right sweep with vertical lift near
+        // the side walls. This keeps particles distributed across the tank.
+        const phase = elapsed * 0.85 + z * 2.2;
+        const vx = 0.0062 + 0.0030 * Math.sin(y * 2.4 + z * 1.8 + elapsed);
+        const vy = 0.0018 * Math.sin(x * 2.0 + elapsed * 0.9);
+        const vz = 0.0040 * Math.cos(x * 1.8 + y * 2.2 + elapsed * 0.7);
+
+        x += vx;
+        y += vy + 0.0007 * Math.sin(phase + i * 0.02);
+        z += vz;
+
+        // Wrap each axis gently so no region becomes a permanent source/sink.
+        if (x > 1.45) x = -1.45;
+        if (y > 0.57) y = -0.50;
+        if (y < -0.50) y = 0.57;
+        if (z > 0.50) z = -0.50;
+        if (z < -0.50) z = 0.50;
+
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+      }
+      this.flowParticles.geometry.attributes.position.needsUpdate = true;
+
+      // Animate streamline curves using the same general flow direction.
+      this.streamlines.forEach((line, index) => {
+        const arr = line.geometry.attributes.position.array;
+        const baseY = line.userData.baseY;
+        const offset = line.userData.offset;
+        for (let j = 0; j < this.streamlinePointCount; j++) {
+          const x = -1.38 + (j / (this.streamlinePointCount - 1)) * 2.76;
+          const z = 0.34 * Math.sin(x * 1.65 + offset + elapsed * 0.34);
+          arr[j * 3] = x;
+          arr[j * 3 + 1] = baseY + 0.028 * Math.sin(x * 2.1 + elapsed * 0.55 + offset);
+          arr[j * 3 + 2] = z;
+        }
+        line.geometry.attributes.position.needsUpdate = true;
+      });
+
+      this.flowMarkers.forEach((marker, i) => {
+        const u = marker.userData;
+        const travel = (elapsed * u.speed + u.offset) % 1;
+        const x = -1.38 + travel * 2.76;
+        const y = u.y + 0.035 * Math.sin(x * 2.0 + elapsed * 0.45 + u.phase);
+        const z = 0.34 * Math.sin(x * 1.65 + u.phase + elapsed * 0.34);
+        marker.position.set(x, y, z);
+        const pulse = 0.82 + Math.sin(elapsed * 3.2 + i) * 0.12;
+        marker.scale.setScalar(pulse);
+      });
+
+      this.flowArrows.forEach((arrow, i) => {
+        const x = -1.0 + ((elapsed * 0.18 + i * 0.20) % 1.0) * 2.0;
+        const y = -0.20 + (i % 3) * 0.20;
+        const z = 0.30 * Math.sin(x * 1.65 + i * 0.7 + elapsed * 0.2);
+        arrow.position.set(x, y, z);
+        arrow.setDirection(new THREE.Vector3(1, 0.04 * Math.cos(elapsed + i), 0.04 * Math.sin(elapsed * 0.7 + i)).normalize());
+      });
+    } else {
+      this.flowMarkers.forEach((marker) => { marker.visible = false; });
+      this.flowArrows.forEach((arrow) => { arrow.visible = false; });
+    }
+
+    if (this.layers.flowVectors) {
+      this.flowMarkers.forEach((marker) => { marker.visible = true; });
+      this.flowArrows.forEach((arrow) => { arrow.visible = true; });
+    }
+
+    if (this.surfaceMesh && this.layers.waterSurface) {
+      const posAttr = this.surfaceMesh.geometry.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const z = posAttr.getY(i);
+        const wave = 0.004 * Math.sin(x * 3.6 + elapsed * 1.15) + 0.003 * Math.cos(z * 4.2 - elapsed * 0.9);
+        posAttr.setZ(i, wave);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    this.fish.forEach((fish, index) => {
+      const u = fish.userData;
+      const t = elapsed * (0.62 + index * 0.08) + u.phase;
+      const px = u.base[0] + Math.sin(t * 0.85) * 0.42;
+      const py = u.base[1] + Math.cos(t * 1.10) * 0.11;
+      const pz = u.base[2] + Math.cos(t * 0.62) * 0.26;
+
+      // Derivative of the swimming path gives the fish's REAL direction of travel.
+      // The previous version compared x against a cosine value, which could make
+      // the fish orientation disagree with its actual motion and look like it was
+      // swimming backwards.
+      const dx = 0.42 * 0.85 * Math.cos(t * 0.85);
+      const dy = -0.11 * 1.10 * Math.sin(t * 1.10);
+      const dz = -0.26 * 0.62 * Math.sin(t * 0.62);
+      const travelDirection = new THREE.Vector3(dx, dy, dz).normalize();
+
+      fish.position.set(px, py, pz);
+
+      // Our fish model faces +X. Rotate it so its nose always points in the
+      // direction in which it is actually swimming.
+      const forwardAxis = new THREE.Vector3(1, 0, 0);
+      fish.quaternion.setFromUnitVectors(forwardAxis, travelDirection);
+
+      // Tail/fins animate around the fish's local axes, so they remain natural
+      // even when the whole fish turns.
+      u.tailGroup.rotation.z = Math.sin(elapsed * 13.0 + u.phase) * 0.24;
+      u.tailGroup.rotation.y = Math.sin(elapsed * 7.0 + u.phase) * 0.045;
+      u.dorsal.rotation.z = Math.sin(elapsed * 4.5 + u.phase) * 0.045;
+      u.nearFin.rotation.y = Math.sin(elapsed * 6.0 + u.phase) * 0.16;
+      u.farFin.rotation.y = -Math.sin(elapsed * 6.0 + u.phase) * 0.16;
+
+      // Arrow is local to the fish, so +X is always its forward direction.
+      u.arrow.setDirection(new THREE.Vector3(1, 0, 0));
+    });
+
+    this.oxygenField.material.opacity = this.layers.oxygenField
+      ? 0.038 + Math.sin(elapsed * 1.2) * 0.009
+      : 0;
+
+    if (this.oxygenRings) {
+      this.oxygenRings.forEach((ring, i) => {
+        ring.visible = this.layers.oxygenField;
+        const pulse = 1.0 + 0.12 * Math.sin(elapsed * 1.4 + ring.userData.phase);
+        ring.scale.setScalar(pulse);
+        ring.material.opacity = this.layers.oxygenField
+          ? 0.085 + 0.02 * Math.sin(elapsed * 1.4 + ring.userData.phase)
+          : 0;
+      });
+    }
+
+    if (this.deadZoneMeshes) {
+      this.deadZoneMeshes.forEach((m, i) => {
+        m.visible = this.layers.deadZones;
+        if (m.userData && m.userData.linkedZone) {
+          m.rotation.y = elapsed * 0.08;
+        } else if (m.userData && m.userData.baseScale) {
+          const pulse = 1.0 + 0.055 * Math.sin(elapsed * 0.8 + m.userData.phase);
+          m.scale.copy(m.userData.baseScale).multiplyScalar(pulse);
+        }
+        if (m.material) {
+          m.material.opacity = this.layers.deadZones
+            ? (m.userData && m.userData.linkedZone ? 0.16 : 0.075 + Math.sin(elapsed * 0.9 + i) * 0.014)
+            : 0;
+        }
+      });
+    }
+
+    if (this.bubbles) {
+      this.bubbles.forEach((b, i) => {
+        const phase = b.userData.phase;
+        b.position.y += 0.0019 + (i % 3) * 0.0004;
+        b.position.x += Math.sin(elapsed * 1.7 + phase) * 0.0007;
+        if (b.position.y > 0.72) {
+          b.position.y = 0.30 + (i % 5) * 0.02;
+        }
+      });
+    }
+
+    this.updateLabels();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  updateLabels() {
+    const tags = [
+      document.getElementById('fish-tag-1'),
+      document.getElementById('fish-tag-2'),
+      document.getElementById('fish-tag-3')
+    ];
+
+    // The labels live in #app, while the 3D canvas lives in #scene.
+    // Convert the fish position from scene-local screen coordinates to
+    // the full-page coordinates used by the HTML labels.
+    const sceneRect = this.container.getBoundingClientRect();
+    const vec = new THREE.Vector3();
+
+    this.fish.forEach((fish, i) => {
+      // Put the name directly above the corresponding fish.
+      vec.copy(fish.position).add(new THREE.Vector3(0, 0.22, 0));
+      vec.project(this.camera);
+
+      const x = sceneRect.left + (vec.x * 0.5 + 0.5) * sceneRect.width;
+      const y = sceneRect.top + (-vec.y * 0.5 + 0.5) * sceneRect.height;
+
+      tags[i].style.left = `${x}px`;
+      tags[i].style.top = `${y}px`;
+
+      // Only show the label when the fish is in front of the camera and
+      // inside the visible scene.
+      const visible =
+        vec.z > -1 && vec.z < 1 &&
+        x >= sceneRect.left - 40 &&
+        x <= sceneRect.right + 40 &&
+        y >= sceneRect.top - 40 &&
+        y <= sceneRect.bottom + 40;
+
+      tags[i].style.display = visible ? 'block' : 'none';
+    });
+  }
+
+  onResize() {
+    this.width = Math.max(1, this.container.clientWidth);
+    this.height = Math.max(1, this.container.clientHeight);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(this.width, this.height);
+  }
+}
+
+try {
+  const twin = new FishAquariumDigitalTwin(container);
+
+  // Optional live-data hook. This remains silent when aquarium_data.json is not served
+  // from the same origin; the 3D scene still works with its own realistic defaults.
+  fetch('aquarium_data.json', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      if (data?.current?.temperature !== undefined) {
+        twin.updateThermalByTemperature(data.current.temperature);
+      }
+    })
+    .catch(() => {});
+} catch (err) {
+  showError('Unable to start the 3D aquarium.\n\n' + (err?.stack || err));
+}
+</script>
+</body>
+</html>
